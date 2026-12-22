@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Arena Pet · galeria de arte</title>
+<link rel="stylesheet" href="arte.css" />
+<style>
+  body { margin: 0; padding: 16px; background: #14162f; color: #eef; font-family: var(--ap-font); }
+  h1 { font-size: 1.5rem; margin: 0 0 12px; } h2 { font-size: 1.1rem; margin: 22px 0 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  button { font: inherit; padding: 8px 14px; border: 0; border-radius: 10px; background: #5ef2c4; color: #111; cursor: pointer; }
+  button:hover { background: #8ff7d9; } button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  button[aria-pressed=true] { background: #ffe27a; }
+  .pets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 640px; }
+  .stage { max-width: 640px; }
+</style>
+</head>
+<body>
+<h1>Arena Pet · galeria de arte</h1>
+
+<h2>Pets (3 cores)</h2>
+<div class="row" id="stages"></div>
+<div class="row" id="rx"></div>
+<div class="pets" id="pets"></div>
+
+<h2>Arena</h2>
+<div class="row"><button id="runArena">Lutar (tempo 8 s)</button><button id="tie">Empate (2 vencedores)</button></div>
+<div class="stage" id="arena"></div>
+
+<h2>Pódio</h2>
+<div class="row"><button id="runPodium">Mostrar pódio</button></div>
+<div class="stage" id="podium"></div>
+
+<script src="arte.js"></script>
+<script>
+  const { mount, arena, podium } = ArenaArte;
+  const colors = ['purple', 'green', 'orange'];
+  const box = document.getElementById('pets');
+  const pets = [];
+  colors.forEach((c, i) => { const d = document.createElement('div'); box.append(d); pets[i] = mount(d, { color: c, stage: 'egg' }); });
+
+  const group = (id, items, onPick) => {
+    const el = document.getElementById(id);
+    items.forEach((name, i) => { const b = document.createElement('button'); b.textContent = name; b.setAttribute('aria-pressed', i === 0);
+      b.onclick = () => { el.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); onPick(name); }; el.append(b); });
+  };
+  group('stages', ['egg', 'baby', 'adult'], (s) => pets.forEach((p) => p.set({ stage: s })));
+  group('rx', ArenaArte.REACTIONS, (r) => pets.forEach((p) => p.set({ reaction: r })));
+
+  const mk = (tie) => ({ // formato de MatchResult do protocolo
+    ranking: [
+      { playerId: 'a', nickname: 'Ana', color: 'purple', score: 82.4, place: 1 },
+      { playerId: 'b', nickname: 'Beto', color: 'green', score: tie ? 82.4 : 61.0, place: tie ? 1 : 2 },
+      { playerId: 'c', nickname: 'Cris', color: 'orange', score: 38.7, place: 3 },
+    ],
+    winners: tie ? ['a', 'b'] : ['a'],
+  });
+  let cur = mk(false), run;
+  const fight = () => { run && run.stop(); run = arena(document.getElementById('arena'), cur, { durationMs: 8000 }); };
+  document.getElementById('runArena').onclick = () => { cur = mk(false); fight(); };
+  document.getElementById('tie').onclick = () => { cur = mk(true); fight(); };
+  document.getElementById('runPodium').onclick = () => podium(document.getElementById('podium'), cur);
+</script>
+</body>
+</html>
