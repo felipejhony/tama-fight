@@ -1,13 +1,20 @@
 <script lang="ts">
   import type { Action, RoomState } from '../../shared/types';
   import { createMock } from './lib/mock';
+  import { createRemote } from './lib/remote';
   import Pet from './lib/Pet.svelte';
 
-  // shortcut: só o servidor falso; quando o servidor real existir, trocar por socket.io-client com a mesma interface.
+  // Servidor real por padrão (mesmo IP, porta 3000). ?server=IP:porta muda o endereço.
+  // ?mock usa o servidor falso com bots (com ?fast fica 10x mais rápido).
+  const params = new URLSearchParams(location.search);
+  const serverUrl = 'http://' + (params.get('server') ?? `${location.hostname}:3000`);
   let room = $state<RoomState | null>(null);
   let myId = $state('');
   let nick = $state('');
-  const conn = createMock(s => (room = s), new URLSearchParams(location.search).has('fast') ? 10 : 1);
+  let error = $state<string | null>(null);
+  const conn = params.has('mock')
+    ? createMock(s => (room = s), params.has('fast') ? 10 : 1)
+    : createRemote(serverUrl, s => (room = s), msg => (error = msg));
 
   const me = $derived(room?.players.find(p => p.id === myId));
   const care = $derived(room?.phase === 'egg' || room?.phase === 'baby' || room?.phase === 'adult');
@@ -31,6 +38,7 @@
 
 <main class="mx-auto flex min-h-dvh max-w-sm flex-col gap-6 bg-slate-900 p-6 text-slate-100">
   <h1 class="text-center text-3xl font-black tracking-wide">ARENA <span class="text-teal-300">PET</span></h1>
+  {#if error}<p role="alert" class="rounded-lg bg-rose-900/60 p-3 text-center text-sm">{error}</p>{/if}
 
   {#if !me || !room}
     <form onsubmit={join} class="flex flex-col gap-3">

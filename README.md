@@ -27,6 +27,19 @@ Exemplo para testar sozinho e rápido (PowerShell):
 $env:MIN_PLAYERS=1; $env:TIME_SCALE=10; npm start
 ```
 
+## Jogar com o app do celular (amigo 1)
+
+```bash
+npm start                    # terminal 1: servidor (porta 3000)
+cd client && npm install && npm run dev   # terminal 2: app Svelte (porta 5173)
+```
+
+Nos celulares, abra `http://IP-DO-PC:5173`. O app conecta sozinho no servidor do mesmo IP, porta 3000
+(`client/src/lib/remote.ts` traduz o contrato do servidor para o do app).
+
+- `?server=192.168.0.10:3000` usa outro endereço de servidor.
+- `?mock` (e `?mock&fast`) volta para o servidor falso com bots, sem rede.
+
 ## Partida
 
 | Fase    | Duração | O que acontece |
