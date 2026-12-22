@@ -82,3 +82,19 @@ socket.emit('action', 'feed', (res) => console.log(res));
 - Sem persistência nem placar acumulado entre partidas.
 - Sem autenticação: qualquer um na rede pode entrar.
 - Valores de dificuldade a ajustar no dia 05.
+
+## Arte (amigo 2) · `public/arte/`
+
+Pets em SVG + animações CSS, sem dependências. Abra `public/arte/demo.html` no navegador (funciona via `file://`).
+
+```js
+// arte.css + arte.js (script clássico → window.ArenaArte)
+const pet = ArenaArte.mount(el, { color: player.color, stage: 'egg' });
+pet.set({ stage: ArenaArte.stageForPhase(state.phase) });   // evolução animada
+pet.set({ reaction: player.reaction });                     // idle|eating|sleeping|playing|hungry|tired|sad|happy
+ArenaArte.arena(el, state.result, { durationMs: 30000 / state.timeScale });
+ArenaArte.podium(el, state.result);
+```
+
+Estágios: `egg`, `baby`, `adult`. Arena e pódio usam só `state.result` (mesmo resultado nos 3 celulares).
+No Svelte, importe os dois arquivos em `onMount` ou envolva `mount` num componente.
