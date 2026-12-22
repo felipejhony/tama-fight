@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Arena Pet · debug</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #1b1d3a; color: #eee; margin: 0; padding: 16px; }
+  h1 { margin: 0 0 8px; font-size: 20px; } .muted { color: #9aa; font-size: 13px; }
+  .card { background: #2a2d55; border-radius: 12px; padding: 12px; margin: 12px 0; }
+  button { font-size: 16px; padding: 10px 14px; border: 0; border-radius: 10px; margin: 4px 4px 0 0; background: #5ef2c4; color: #111; }
+  button:disabled { opacity: .4; } input { font-size: 16px; padding: 8px; border-radius: 8px; border: 0; }
+  .bar { height: 10px; background: #444; border-radius: 6px; overflow: hidden; margin: 2px 0 6px; }
+  .bar > div { height: 100%; transition: width .3s; }
+  .purple { color: #b49cff } .green { color: #5ef2c4 } .orange { color: #ffbe6b }
+  #timer { font-size: 32px; font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>Arena Pet · cliente de debug</h1>
+<div class="muted">Tela provisória para testar o servidor. O app de verdade é o Svelte do amigo 1.</div>
+
+<div class="card" id="joinBox">
+  <input id="nick" placeholder="apelido" maxlength="16" />
+  <button id="joinBtn">Entrar</button>
+  <div id="err" class="muted"></div>
+</div>
+
+<div class="card">
+  <div>Fase: <b id="phase">-</b></div>
+  <div id="timer">--</div>
+  <button id="readyBtn" disabled>Pronto</button>
+</div>
+
+<div class="card">
+  <button data-a="feed" disabled>🍖 Alimentar</button>
+  <button data-a="rest" disabled>💤 Descansar</button>
+  <button data-a="play" disabled>⚽ Brincar</button>
+  <div id="ack" class="muted"></div>
+</div>
+
+<div id="players"></div>
+<div class="card" id="result" hidden></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const socket = io();
+  let me = localStorage.getItem('arenaPetId'), state, offset = 0, ready = false;
+
+  $('#joinBtn').onclick = () => {
+    socket.emit('join', { nickname: $('#nick').value, playerId: me || undefined }, (res) => {
+      if (!res.ok) return ($('#err').textContent = 'Erro: ' + res.error);
+      me = res.playerId; localStorage.setItem('arenaPetId', me);
+      $('#joinBox').hidden = true;
+    });
+  };
+  $('#readyBtn').onclick = () => { ready = !ready; socket.emit('setReady', ready); };
+  document.querySelectorAll('[data-a]').forEach((b) => b.onclick = () =>
+    socket.emit('action', b.dataset.a, (r) => $('#ack').textContent = r.ok ? 'ok' : r.error + (r.retryInMs ? ` (${r.retryInMs}ms)` : '')));
+
+  const bar = (label, v, color) => `${label} ${v}<div class="bar"><div style="width:${v}%;background:${color}"></div></div>`;
+  const COLORS = { purple: '#b49cff', green: '#5ef2c4', orange: '#ffbe6b' };
+
+  socket.on('state', (s) => {
+    state = s; offset = s.serverNow - Date.now();
+    const mine = s.players.find((p) => p.id === me);
+    if (!mine && me && s.phase === 'lobby') $('#joinBox').hidden = false;
+    ready = !!mine?.ready;
+    $('#phase').textContent = s.phase + (s.phase === 'lobby' ? ` (${s.players.length}/${s.minPlayers} mín.)` : '');
+    $('#readyBtn').disabled = !mine || s.phase !== 'lobby';
+    $('#readyBtn').textContent = ready ? 'Cancelar pronto' : 'Pronto';
+    const care = s.phase === 'baby' || s.phase === 'adult';
+    document.querySelectorAll('[data-a]').forEach((b) => b.disabled = !mine || !care);
+    $('#players').innerHTML = s.players.map((p) => `<div class="card">
+      <b class="${p.color}">${p.nickname}${p.id === me ? ' (você)' : ''}</b>
+      ${p.ready && s.phase === 'lobby' ? '✅' : ''} ${p.connected ? '' : '📴'}
+      <span class="muted">· ${p.reaction} · média ${p.score}</span>
+      ${bar('Saciedade', p.stats.satiety, COLORS[p.color])}
+      ${bar('Energia', p.stats.energy, COLORS[p.color])}
+      ${bar('Alegria', p.stats.joy, COLORS[p.color])}
+    </div>`).join('');
+    $('#result').hidden = !s.result;
+    if (s.result) $('#result').innerHTML = '<b>Pódio</b><br>' + s.result.ranking
+      .map((r) => `${r.place}º <span class="${r.color}">${r.nickname}</span> — ${r.score}${s.result.winners.includes(r.playerId) ? ' 👑' : ''}`).join('<br>');
+  });
+
+  setInterval(() => {
+    if (!state?.phaseEndsAt) return ($('#timer').textContent = '--');
+    const ms = Math.max(0, state.phaseEndsAt - (Date.now() + offset));
+    const s = Math.ceil(ms / 1000);
+    $('#timer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }, 200);
+</script>
+</body>
+</html>
