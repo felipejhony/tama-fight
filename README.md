@@ -18,6 +18,7 @@ Variáveis de ambiente: `PORT` (3000), `TIME_SCALE` (1 = normal, 10 = 10x mais r
 
 Ao subir, o servidor mostra os endereços na rede local (`http://192.168.x.x:3000`).
 Abra esse endereço no celular para usar o **cliente de debug** (`public/debug.html`).
+Tudo que está em `public/` é servido pela rede: a galeria da arte fica em `http://IP:3000/arte/`.
 `GET /health` devolve o estado atual em JSON.
 
 Exemplo para testar sozinho e rápido (PowerShell):

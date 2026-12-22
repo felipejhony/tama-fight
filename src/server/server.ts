@@ -1,5 +1,6 @@
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { createServer, type ServerResponse } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, isAbsolute, relative, resolve } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
@@ -18,7 +19,47 @@ export interface RunningServer {
   close: () => Promise<void>;
 }
 
-const DEBUG_PAGE = fileURLToPath(new URL('../../public/debug.html', import.meta.url));
+const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url));
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+};
+
+/** Entrega arquivos de public/ (debug, arte). Bloqueia caminhos fora da pasta. */
+async function serveStatic(pathname: string, res: ServerResponse): Promise<void> {
+  const file = resolve(PUBLIC_DIR, '.' + pathname);
+  const rel = relative(PUBLIC_DIR, file);
+  if (rel.startsWith('..') || isAbsolute(rel)) {
+    res.writeHead(403).end();
+    return;
+  }
+  try {
+    const info = await stat(file);
+    if (!info.isFile()) throw new Error('not a file');
+    const data = await readFile(file);
+    res.writeHead(200, {
+      'content-type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream',
+      'cache-control': 'no-cache',
+    });
+    res.end(data);
+  } catch {
+    res.writeHead(404).end();
+  }
+}
 
 export function lanAddresses(): string[] {
   return Object.values(networkInterfaces())
@@ -31,21 +72,26 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
   const log = (...args: unknown[]) => !opts.quiet && console.log(...args);
 
   const http = createServer(async (req, res) => {
-    if (req.url === '/' || req.url === '/debug') {
-      try {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-        res.end(await readFile(DEBUG_PAGE));
-      } catch {
-        res.writeHead(500).end('debug page missing');
-      }
+    let pathname: string;
+    try {
+      pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+    } catch {
+      res.writeHead(400).end();
       return;
     }
-    if (req.url === '/health') {
+    if (pathname === '/health') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(game.getState()));
       return;
     }
-    res.writeHead(404).end();
+    if (pathname === '/' || pathname === '/debug') pathname = '/debug.html';
+    if (pathname === '/arte') {
+      // Barra final necessária: a galeria usa caminhos relativos (arte.css, arte.js).
+      res.writeHead(301, { location: '/arte/' }).end();
+      return;
+    }
+    if (pathname === '/arte/') pathname = '/arte/demo.html';
+    await serveStatic(pathname, res);
   });
 
   // CORS liberado: o app Svelte roda no Vite (outra porta) durante o desenvolvimento.
@@ -115,7 +161,9 @@ export function startServer(opts: ServerOptions = {}): Promise<RunningServer> {
       const addr = http.address();
       const actualPort = typeof addr === 'object' && addr ? addr.port : port;
       log(`Arena Pet rodando na porta ${actualPort} (timeScale=${game.timeScale}, minPlayers=${game.minPlayers})`);
-      for (const ip of lanAddresses()) log(`  celulares: http://${ip}:${actualPort}`);
+      for (const ip of lanAddresses()) {
+        log(`  celulares: http://${ip}:${actualPort}   ·   arte: http://${ip}:${actualPort}/arte/`);
+      }
       resolve({
         port: actualPort,
         game,
