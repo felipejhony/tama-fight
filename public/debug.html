@@ -42,6 +42,69 @@
 <div id="players"></div>
 <div class="card" id="result" hidden></div>
 
+<button id="musicBtn" style="position:fixed;top:12px;right:12px;margin:0" title="Música de Natal">🎄🔇</button>
+<script>
+  // Jingle Bells (domínio público) gerada com Web Audio — sem arquivo de áudio.
+  (() => {
+    const F = { C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, G4: 392, C4: 261.63, F4: 349.23 };
+    const A = [['E5',1],['E5',1],['E5',2],['E5',1],['E5',1],['E5',2],['E5',1],['G5',1],['C5',1.5],['D5',.5],['E5',4],
+               ['F5',1],['F5',1],['F5',1.5],['F5',.5],['F5',1],['E5',1],['E5',1],['E5',.5],['E5',.5]];
+    const SONG = [...A, ['E5',1],['D5',1],['D5',1],['E5',1],['D5',2],['G5',2],
+                  ...A, ['G5',1],['G5',1],['F5',1],['D5',1],['C5',4]];
+    const BEAT = 0.28; // segundos por tempo
+    const btn = document.getElementById('musicBtn');
+    let ctx, master, on = localStorage.getItem('arenaPetMusic') !== 'off', loopTimer;
+
+    function bell(freq, t, dur, vol) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(dur, 0.25));
+      o.connect(g).connect(master); o.start(t); o.stop(t + Math.max(dur, 0.25) + 0.05);
+    }
+
+    function playLoop() {
+      // Áudio ainda bloqueado pelo navegador: espera o primeiro toque.
+      if (ctx.state !== 'running') { loopTimer = setTimeout(playLoop, 300); render(); return; }
+      let t = ctx.currentTime + 0.1, beat = 0;
+      for (const [n, d] of SONG) {
+        bell(F[n], t, d * BEAT * 0.9, 0.25);
+        // baixo simples nos tempos fortes
+        if (beat % 2 === 0) bell(beat % 8 < 4 ? F.C4 : F.G4, t, BEAT * 1.5, 0.12);
+        t += d * BEAT; beat += d;
+      }
+      loopTimer = setTimeout(playLoop, (t - ctx.currentTime) * 1000 + 600);
+    }
+
+    function start() {
+      if (!ctx) {
+        ctx = new AudioContext();
+        master = ctx.createGain(); master.gain.value = 0.5; master.connect(ctx.destination);
+      }
+      ctx.resume();
+      if (!loopTimer) playLoop();
+    }
+    function stop() { clearTimeout(loopTimer); loopTimer = null; ctx?.suspend(); }
+    const render = () => (btn.textContent = on && ctx?.state === 'running' ? '🎄🔊' : '🎄🔇');
+
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      on = !(on && ctx?.state === 'running');
+      localStorage.setItem('arenaPetMusic', on ? 'on' : 'off');
+      on ? start() : stop(); setTimeout(render, 100);
+    };
+    btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    // Navegadores só liberam áudio após um toque: tenta já, e no primeiro toque.
+    if (on) {
+      try { start(); } catch {}
+      const unlock = () => { if (on) start(); setTimeout(render, 100); };
+      document.addEventListener('pointerdown', unlock, { once: true });
+    }
+    render();
+  })();
+</script>
+
 <script src="/socket.io/socket.io.js"></script>
 <script>
   const $ = (s) => document.querySelector(s);
